@@ -64,6 +64,8 @@ components:
 
 Dear Us borrows the quiet clarity of a station map and the warmth of a handwritten ticket. A thin route line connects real dates and saved places, while Literata gives important moments a romantic editorial voice. Be Vietnam Pro keeps Vietnamese labels, forms, and controls easy to scan.
 
+The project motto is **“Dành cho những trái tim biết yêu cùng những tâm hồn lãng mạn.”** Use it as an expression of the brand’s romantic character, not as a substitute for clear instructions or privacy information.
+
 The interface stays calm and useful: broad spacing around headings, readable body copy, restrained uppercase tracking on short labels, and familiar controls. The route motif is made from dates and memories already saved by the couple.
 
 **Key Characteristics:**

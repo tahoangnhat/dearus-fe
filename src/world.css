@@ -45,3 +45,5 @@
 .auth-land .auth-sun,.auth-land::after{display:none}.auth-land>span{font-size:0}.center-flower>svg{display:block}.quote-card>svg,.rail-song>svg{flex:0 0 auto}.vinyl{display:grid;place-items:center}.privacy-note>svg,.rail-footer svg,.public-footer>svg{vertical-align:-2px}
 
 @media(min-width:761px) and (max-width:1100px){.auth-layout{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}.auth-art{padding:clamp(32px,4.5vw,48px)}.auth-art h1{font-size:clamp(2.7rem,5.2vw,3.4rem)}.auth-form{padding:clamp(28px,4.5vw,48px)}}
+
+.auth-art .auth-motto{max-width:36ch;color:#efb986;font:italic 400 17px/1.6 var(--serif);letter-spacing:0}.auth-land{margin-top:24px}@media(max-width:760px){.auth-art .auth-motto{font-size:16px;line-height:1.55}.auth-land{margin-top:20px}}

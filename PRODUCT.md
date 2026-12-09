@@ -39,6 +39,7 @@ No comparative market position has been established. The confirmed product mecha
 ## Brand Commitments
 
 - Product name: Dear Us.
+- Project motto: “Dành cho những trái tim biết yêu cùng những tâm hồn lãng mạn.”
 - The user requested a romantic, artistic character, with careful attention to typefaces and letter spacing.
 - The product and imagery should be original and should not copy copyrighted work or source code.
 
