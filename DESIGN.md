@@ -60,9 +60,9 @@ components:
 
 ## Overview
 
-**Creative North Star: “Tuyến kỉ niệm của hai người.”**
+**Creative North Star: “Một trang giấy chung để hai người cùng cất điều mình yêu.”**
 
-Dear Us borrows the quiet clarity of a station map and the warmth of a handwritten ticket. A thin route line connects real dates and saved places, while Literata gives important moments a romantic editorial voice. Be Vietnam Pro keeps Vietnamese labels, forms, and controls easy to scan.
+Dear Us uses the warmth of a scrapbook and the calm of a blank page. Couples arrange memories directly on a freeform canvas; paper frames, music cards, small keepsakes, and expressive typography give each page a personal rhythm. Literata gives romantic moments an editorial voice. Be Vietnam Pro keeps Vietnamese labels, forms, and controls easy to scan.
 
 The project motto is **“Dành cho những trái tim biết yêu cùng những tâm hồn lãng mạn.”** Use it as an expression of the brand’s romantic character, not as a substitute for clear instructions or privacy information.
 
@@ -70,9 +70,9 @@ The interface stays calm and useful: broad spacing around headings, readable bod
 
 **Key Characteristics:**
 
-- Deep petrol panels with mineral-blue and coral route markers.
+- A warm paper canvas with soft petrol, mineral-blue, and coral accents.
 - Warm serif display type paired with a clear Vietnamese sans serif.
-- Fine timeline rules, quiet borders, and restrained shadows.
+- Scrapbook paper, varied photo frames, music-card styles, quiet borders, and restrained shadows.
 - Responsive layouts keep the same canvas editing tools and avatar settings available.
 
 ## Colors
