@@ -44,7 +44,7 @@ DearUs là website tiếng Việt để một cặp đôi lưu giữ kỉ niệm
 - Một trong hai người có thể bật hoặc tắt trang công khai; không cần cả hai cùng bật đồng ý. Khi tắt, liên kết bị vô hiệu ngay.
 - Trang công khai dùng liên kết ngẫu nhiên khó đoán. Người có liên kết xem được toàn bộ kỉ niệm, ảnh, nhạc và vật phẩm đang áp dụng khi chế độ công khai đang bật.
 - Có thể tạo lại liên kết để liên kết cũ ngừng hoạt động.
-- Trang công khai chỉ đọc nội dung; khách có thể phát nhạc và thao tác điều hướng/thu phóng bản đồ. Trang đặt `noindex`.
+- Trang công khai không cho sửa dữ liệu; khách có thể phát nhạc, kéo/thả ảnh để ngắm album, bấm ảnh để xem lớn và thao tác điều hướng/thu phóng bản đồ. Bố cục kéo ảnh được nhớ trên trình duyệt khách. Trang đặt `noindex`.
 - Sticker trả phí “Bản đồ kỉ niệm” cho phép ghim một địa điểm thật bằng tên và tọa độ. Vị trí chỉ xuất hiện trên trang công khai khi sticker đã được mua, đang áp dụng và chế độ công khai đang bật.
 
 ## 6. Kết thúc kết nối và xóa tài khoản

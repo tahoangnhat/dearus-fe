@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { api, initializeCsrf, type AdminUser, type InvitePreview, type Memory, type NotificationFeed, type PaymentOrder, type Photo, type PublicWorkspace, type Recovery, type Song, type StoreItem, type User, type Workspace } from './api'
 import './store.css'
 import './notifications.css'
@@ -244,10 +244,10 @@ function PublicPage({ token }: { token: string }) {
   const [data, setData] = useState<PublicWorkspace | null>(null); const [error, setError] = useState('')
   useEffect(() => { document.title = 'DearUs — Kỉ niệm của hai bạn'; let meta = document.querySelector('meta[name="robots"]'); if (!meta) { meta = document.createElement('meta'); meta.setAttribute('name', 'robots'); document.head.append(meta) } meta.setAttribute('content', 'noindex, nofollow'); api<PublicWorkspace>('/api/public/' + encodeURIComponent(token)).then(setData).catch(e => setError(e.message)) }, [token])
   if (!data) return <main className="public-shell"><header className="public-top"><Brand /></header>{error ? <div className="unavailable"><Icon name="heart" size={20} /><h1>Liên kết đã khép lại</h1><p>{error}</p><a href="/">Tạo không gian của riêng bạn ↗</a></div> : <div className="boot">đang mở câu chuyện…</div>}</main>
-  return <PublicJournal data={data} />
+  return <PublicJournal key={token} token={token} data={data} />
 }
 
-function PublicJournal({ data }: { data: PublicWorkspace }) {
+function PublicJournal({ token, data }: { token: string; data: PublicWorkspace }) {
   const days = countDays(data.couple.relationshipStartDate)
   const activeTheme = data.items.find(item => item.type === 'THEME' && item.applied)
   const style = activeTheme ? { '--paper': activeTheme.backgroundColor, '--green': activeTheme.accentColor, fontFamily: activeTheme.fontFamily } as CSSProperties : undefined
@@ -261,14 +261,12 @@ function PublicJournal({ data }: { data: PublicWorkspace }) {
       <div className="public-cover-copy"><small className="public-overline">DÀNH CHO NHỮNG TRÁI TIM BIẾT YÊU</small><h1>{data.couple.displayName}</h1><p className="public-motto">Dành cho những trái tim biết yêu cùng những tâm hồn lãng mạn.</p>
         {data.couple.relationshipStartDate && <div className="public-days"><span>BÊN NHAU TỪ {dateText(data.couple.relationshipStartDate, { day: 'numeric', month: 'long', year: 'numeric' }).toLocaleUpperCase()}</span>{days !== null && <b>{days.toLocaleString('vi-VN')} ngày cùng nhau</b>}</div>}
       </div>
-      <div className="public-cover-collage" aria-label="Một vài bức ảnh của hai bạn">{data.photos.slice(0, 3).map((photo, index) => <figure className={'public-polaroid polaroid-' + index} key={photo.id}><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} alt={photo.originalName} />{index === 0 && <figcaption>{photo.originalName}</figcaption>}</figure>)}{data.photos.length === 0 && <div className="public-cover-heart">♡</div>}</div>
+      <div className="public-cover-heart" aria-hidden="true">♡</div>
       <a className="public-scroll-cue" href="#memories">ĐỌC CÂU CHUYỆN <span>↓</span></a>
     </section>
     {firstQuote && <section className="public-letter"><span>✧ MỘT LỜI ĐÃ ĐƯỢC LƯU GIỮ</span><blockquote>{firstQuote.body}</blockquote><small>{firstQuote.title} · {dateText(firstQuote.happenedOn)}</small></section>}
-    {data.memories.length > 0 && <section className="public-journal-section" id="memories"><div className="public-section-heading"><small>NHỮNG NGÀY THÀNH KỈ NIỆM</small><h2>Dòng thời gian <em>của chúng mình</em></h2></div><div className="public-timeline">{data.memories.map((memory, index) => { const photo = memory.photoIds.map(id => photoLookup.get(id)).find(Boolean); return <article className="public-memory" key={memory.id}><div className="public-memory-date"><span>{dateText(memory.happenedOn, { day: '2-digit' })}</span><small>{dateText(memory.happenedOn, { month: 'short', year: 'numeric' })}</small></div><div className="public-memory-card"><span className="public-memory-index">{String(index + 1).padStart(2, '0')}</span>{photo && <figure className="public-memory-photo"><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} loading="lazy" alt={photo.originalName} /></figure>}<div className="public-memory-copy"><h3>{memory.title}</h3>{memory.body && <p>{memory.body}</p>}{(memory.location || memory.tags.length > 0) && <div className="public-memory-meta">{memory.location && <span>⌖ {memory.location}</span>}{memory.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}</div></div></article>})}</div></section>}
-    {data.photos.length > 0 && <section className="public-journal-section public-gallery-section"><div className="public-section-heading"><small>NHỮNG ĐIỀU MUỐN NHỚ THẬT LÂU</small><h2>Album <em>ảnh của hai ta</em></h2></div><div className="public-photo-grid">{data.photos.map((photo, index) => <figure className={'public-gallery-photo gallery-photo-' + (index % 4)} key={photo.id}><div><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} loading="lazy" alt={photo.originalName} /></div><figcaption>{photo.originalName}</figcaption></figure>)}</div></section>}
-    {data.songs.length > 0 && <section className="public-journal-section public-music-section"><div className="public-section-heading"><small>GIAI ĐIỆU CỦA HAI TA</small><h2>Nghe lại những <em>ngày thương</em></h2></div><div className="public-song-grid">{data.songs.map((song, index) => { const embed = songEmbedUrl(song.url); return <article className="public-song-card" key={song.id}><div className="public-song-head"><span>{String(index + 1).padStart(2, '0')}</span><div><h3>{song.title}</h3><p>{song.artist || 'Một giai điệu của hai bạn'}</p></div><a href={song.url} target="_blank" rel="noreferrer" aria-label={'Mở ' + song.title}>↗</a></div>{embed ? <iframe src={embed} title={song.title} loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" /> : <a className="public-song-open" href={song.url} target="_blank" rel="noreferrer">Mở giai điệu này ↗</a>}</article>})}</div></section>}
-    {data.memories.some(memory => memory.songUrl) && <section className="public-journal-section public-memory-songs"><div className="public-section-heading"><small>NHỮNG GIAI ĐIỆU GẮN VỚI KỈ NIỆM</small><h2>Nhạc của <em>ngày ấy</em></h2></div><div>{data.memories.filter(memory => memory.songUrl).map(memory => <a key={memory.id} href={memory.songUrl!} target="_blank" rel="noreferrer"><span>♪</span><b>{memory.title}</b><small>{dateText(memory.happenedOn)}</small><i>↗</i></a>)}</div></section>}
+    {data.memories.length > 0 && <section className="public-journal-section" id="memories"><div className="public-section-heading"><small>NHỮNG NGÀY THÀNH KỈ NIỆM</small><h2>Dòng thời gian <em>của chúng mình</em></h2></div><div className="public-timeline">{data.memories.map((memory, index) => { const photo = memory.photoIds.map(id => photoLookup.get(id)).find(Boolean); const songEmbed = memory.songUrl ? songEmbedUrl(memory.songUrl) : null; return <article className="public-memory" key={memory.id}><div className="public-memory-date"><span>{dateText(memory.happenedOn, { day: '2-digit' })}</span><small>{dateText(memory.happenedOn, { month: 'short', year: 'numeric' })}</small></div><div className="public-memory-card"><span className="public-memory-index">{String(index + 1).padStart(2, '0')}</span>{photo && <figure className="public-memory-photo"><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} loading="lazy" alt={photo.originalName} /></figure>}<div className="public-memory-copy"><h3>{memory.title}</h3>{memory.body && <p>{memory.body}</p>}{(memory.location || memory.tags.length > 0) && <div className="public-memory-meta">{memory.location && <span>⌖ {memory.location}</span>}{memory.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}{memory.songUrl && (songEmbed ? <iframe className="public-memory-player" src={songEmbed} title={'Giai điệu: ' + memory.title} loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" /> : <a className="public-memory-song-link" href={memory.songUrl} target="_blank" rel="noreferrer">♪ Giai điệu của ngày ấy ↗</a>)}</div></div></article>})}</div></section>}
+    {(data.photos.length > 0 || data.songs.length > 0) && <section className="public-journal-section public-scrapbook-section"><div className="public-section-heading"><small>NHỮNG ĐIỀU MUỐN GIỮ THẬT LÂU</small><h2>Album <em>của hai ta</em></h2><p>Kéo những tấm ảnh để xếp chúng theo cách của riêng mình. Chạm vào ảnh để nhìn gần hơn.</p></div><ScrapbookWall token={token} photos={data.photos} songs={data.songs} /></section>}
     {mapEnabled && data.mapLocation && <section className="public-journal-section public-map-section"><div className="public-section-heading"><small>MỘT NƠI MÌNH MUỐN NHỚ</small><h2>Điểm hẹn <em>của hai ta</em></h2></div><PublicMemoryMap location={data.mapLocation} /></section>}
     <footer className="public-journal-footer"><Brand /><span>Được làm bằng ♡ cho hai bạn</span></footer>
   </main>
@@ -296,6 +294,71 @@ function PublicMemoryMap({ location }: { location: { label: string; latitude: nu
   const embed = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${latitude},${longitude}`
   const link = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`
   return <article className="public-map-card"><div className="public-map-caption"><span>⌖</span><div><h3>{location.label}</h3><small>{latitude.toFixed(5)}, {longitude.toFixed(5)}</small></div><a href={link} target="_blank" rel="noreferrer">Mở bản đồ ↗</a></div><iframe src={embed} title={'Bản đồ địa điểm: ' + location.label} loading="lazy" referrerPolicy="no-referrer" /><p>Một dấu ghim nhỏ cho nơi hai bạn muốn giữ lại trong câu chuyện này.</p></article>
+}
+
+type PhotoPosition = { x: number; y: number; rotation: number }
+type DragPhoto = { id: string; pointerId: number; x: number; y: number; originX: number; originY: number; minX: number; maxX: number; minY: number; maxY: number }
+
+function ScrapbookWall({ token, photos, songs }: { token: string; photos: Photo[]; songs: Song[] }) {
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef<DragPhoto | null>(null)
+  const dragged = useRef(false)
+  const [layout, setLayout] = useState<Record<string, PhotoPosition>>(() => {
+    try { const saved: unknown = JSON.parse(localStorage.getItem('dearus-photo-layout:' + token) || '{}'); return saved && typeof saved === 'object' ? saved as Record<string, PhotoPosition> : {} }
+    catch { return {} }
+  })
+  const [selected, setSelected] = useState<string | null>(null)
+  const [raised, setRaised] = useState<string | null>(null)
+  const selectedPhoto = photos.find(photo => photo.id === selected)
+  const wallHeight = Math.max(520, Math.ceil(photos.length / 3) * 170 + 170)
+  useEffect(() => { try { localStorage.setItem('dearus-photo-layout:' + token, JSON.stringify(layout)) } catch { /* Keep the live arrangement when browser storage is unavailable. */ } }, [layout, token])
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setSelected(null) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [])
+  const positionFor = (photo: Photo, index: number): PhotoPosition => layout[photo.id] ?? {
+    x: 22 + ((index * 31 + 9) % 57),
+    y: 27 + ((index * 33 + 3) % 47),
+    rotation: ((index % 5) - 2) * 3
+  }
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, photo: Photo, index: number) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const position = positionFor(photo, index)
+    const bounds = stage.current?.getBoundingClientRect(); const card = event.currentTarget.getBoundingClientRect()
+    const minX = bounds?.width ? (card.width / 2 + 8) / bounds.width * 100 : 4
+    const minY = bounds?.height ? (card.height / 2 + 8) / bounds.height * 100 : 7
+    drag.current = { id: photo.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, originX: position.x, originY: position.y, minX, maxX: 100 - minX, minY, maxY: 100 - minY }
+    dragged.current = false
+    setRaised(photo.id)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const active = drag.current
+    const bounds = stage.current?.getBoundingClientRect()
+    if (!active || active.pointerId !== event.pointerId || !bounds?.width || !bounds.height) return
+    const dx = event.clientX - active.x; const dy = event.clientY - active.y
+    if (Math.abs(dx) + Math.abs(dy) > 5) dragged.current = true
+    const currentPhoto = photos.find(photo => photo.id === active.id)
+    if (!currentPhoto) return
+    setLayout(previous => ({ ...previous, [active.id]: {
+      rotation: positionFor(currentPhoto, photos.indexOf(currentPhoto)).rotation,
+      x: Math.min(active.maxX, Math.max(active.minX, active.originX + dx / bounds.width * 100)),
+      y: Math.min(active.maxY, Math.max(active.minY, active.originY + dy / bounds.height * 100))
+    } }))
+  }
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => { if (drag.current?.pointerId === event.pointerId) { drag.current = null; if (dragged.current) window.setTimeout(() => { dragged.current = false }, 0) } }
+  const openPhoto = (photo: Photo) => { if (dragged.current) { dragged.current = false; return } setSelected(photo.id) }
+  return <>
+    {photos.length > 0 && <div className="scrapbook-wall" ref={stage} style={{ height: wallHeight }} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} aria-label="Album ảnh có thể kéo thả">
+      <span className="wall-note wall-note-one">our little moments</span><span className="wall-note wall-note-two">♡</span>
+      {photos.map((photo, index) => { const position = positionFor(photo, index); return <button type="button" className={'wall-photo ' + (raised === photo.id ? 'is-raised' : '')} key={photo.id} style={{ left: position.x + '%', top: position.y + '%', '--photo-rotation': position.rotation + 'deg' } as CSSProperties} onPointerDown={event => onPointerDown(event, photo, index)} onClick={() => openPhoto(photo)} aria-label={'Mở ảnh ' + photo.originalName} title="Kéo để di chuyển · bấm để xem lớn"><span className="wall-photo-image"><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} loading="lazy" alt="" draggable={false} /></span><span className="wall-photo-caption">{photo.originalName}</span></button>})}
+      <span className="wall-hint">KÉO ẢNH ĐỂ DI CHUYỂN · CHẠM ĐỂ XEM LỚN</span>
+    </div>}
+    {songs.length > 0 && <div className="scrapbook-soundtrack" aria-label="Những bài hát trong album">{songs.map((song, index) => { const embed = songEmbedUrl(song.url); return <article className={'wall-song wall-song-' + (index % 3)} key={song.id}><div className="wall-song-label"><span>♪</span><div><small>GIAI ĐIỆU ĐÃ LƯU</small><b>{song.title}</b>{song.artist && <i>{song.artist}</i>}</div><a href={song.url} target="_blank" rel="noreferrer" aria-label={'Mở ' + song.title}>↗</a></div>{embed ? <iframe src={embed} title={song.title} loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" /> : <a className="public-song-open" href={song.url} target="_blank" rel="noreferrer">Mở giai điệu này ↗</a>}</article>})}</div>}
+    {selectedPhoto && <div className="photo-lightbox" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null) }}><section role="dialog" aria-modal="true" aria-label={selectedPhoto.originalName} className="photo-lightbox-card"><button type="button" className="photo-lightbox-close" onClick={() => setSelected(null)} aria-label="Đóng ảnh">×</button><img src={selectedPhoto.contentUrl} width={selectedPhoto.width} height={selectedPhoto.height} alt={selectedPhoto.originalName} /><p>{selectedPhoto.originalName}</p></section></div>}
+  </>
 }
 
 function AdminPage({ user, onLogout }: { user: User; onLogout: () => void }) {
