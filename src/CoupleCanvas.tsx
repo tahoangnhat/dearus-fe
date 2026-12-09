@@ -187,11 +187,11 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
   }
   const rotateSelected = (degrees: number) => {
     if (!selected) return
-    updateItem(selected, item => ({ ...item, rotation: clamp(item.rotation + degrees, 0, -45, 45) }))
+    updateItem(selected, item => ({ ...item, rotation: clamp(item.rotation + degrees, -45, 45) }))
   }
   const resizeSelected = (delta: number) => {
     if (!selected) return
-    updateItem(selected, item => item.type === 'photo' ? { ...item, size: clamp(item.size + delta, 22, 14, 46) } : item.type === 'sticker' ? { ...item, size: clamp(item.size + delta, 54, 28, 84) } : item.type === 'note' ? { ...item, width: clamp(item.width + delta * 5, 270, 190, 380) } : item)
+    updateItem(selected, item => item.type === 'photo' ? { ...item, size: clamp(item.size + delta, 14, 46) } : item.type === 'sticker' ? { ...item, size: clamp(item.size + delta, 28, 84) } : item.type === 'note' ? { ...item, width: clamp(item.width + delta * 5, 190, 380) } : item)
   }
   const startPhoto = (id: string) => {
     if (ignoreClick.current) return

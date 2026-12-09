@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, initializeCsrf, type AdminUser, type InvitePreview, type NotificationFeed, type PaymentOrder, type PublicWorkspace, type Recovery, type StoreItem, type User, type Workspace } from './api'
 import CoupleCanvas, { PublicCanvas } from './CoupleCanvas'
 import './store.css'
