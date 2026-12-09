@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://dearus-api.onrender.com/api/:path*"
+      "destination": "https://dearus-api-0977.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",

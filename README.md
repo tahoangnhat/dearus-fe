@@ -6,7 +6,7 @@ React 19 + TypeScript + Vite frontend for DearUs.
 
 Import `tahoangnhat/dearus-fe` as a Vercel project. Use the repository root as the **Root Directory**; Vercel detects Vite and uses `npm run build` with `dist` as the output directory.
 
-Deploy the backend repository [`dearus-be`](https://github.com/tahoangnhat/dearus-be) to Render as well. `vercel.json` forwards `/api/*` to `https://dearus-api.onrender.com`, keeping API calls and session cookies on the Vercel origin. If the Render service receives a different hostname, update the rewrite destination in `vercel.json` and redeploy.
+Deploy the backend repository [`dearus-be`](https://github.com/tahoangnhat/dearus-be) to Render as well. `vercel.json` forwards `/api/*` to `https://dearus-api-0977.onrender.com`, keeping API calls and session cookies on the Vercel origin. If the Render service receives a different hostname, update the rewrite destination in `vercel.json` and redeploy.
 
 After the first Vercel deployment, copy the production domain into Render's `FRONTEND_ORIGIN` and `FRONTEND_URL` settings. Use the same exact origin with no trailing slash.
 
