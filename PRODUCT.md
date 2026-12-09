@@ -29,7 +29,8 @@ No comparative market position has been established. The confirmed product mecha
 
 - Couples can maintain a shared name, cover image, start date, memory timeline, photo album, playlist, and applied store items.
 - Memories can include a title, date, text, location, category, tags, photos, and an optional music link. Photos retain their original ratio and are never cropped; the current upload limits are 15 MB per file, 30 files per upload, 2,000 px longest edge, and a 480 px thumbnail.
-- Couple spaces are private by default. Public sharing is optional, uses a hard-to-guess link, and can be disabled immediately.
+- Couple spaces are private by default. Public sharing is optional, uses a hard-to-guess link, and can be disabled immediately. An enabled link shows all memories, photos, songs, and applied items.
+- A paid “Memory Map” sticker unlocks saving one real place by label and coordinates; the public page shows it only while the sticker is applied and public sharing is enabled.
 - Invitations and pending connection-ending requests expire after 24 hours. A deleted account counts as agreeing to end its connection; the other member only needs to confirm.
 - A stored space can be restored within 30 days when both members agree. Its owned items return with that same space; after the retention period, the space and its items are deleted permanently.
 - Deleted memories remain in the trash for 14 days before permanent deletion.

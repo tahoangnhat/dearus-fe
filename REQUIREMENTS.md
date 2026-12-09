@@ -42,9 +42,10 @@ DearUs là website tiếng Việt để một cặp đôi lưu giữ kỉ niệm
 
 - Không gian mặc định ở chế độ riêng tư.
 - Một trong hai người có thể bật hoặc tắt trang công khai; không cần cả hai cùng bật đồng ý. Khi tắt, liên kết bị vô hiệu ngay.
-- Trang công khai dùng liên kết ngẫu nhiên khó đoán. Người có liên kết xem được nội dung của không gian khi chế độ công khai đang bật.
+- Trang công khai dùng liên kết ngẫu nhiên khó đoán. Người có liên kết xem được toàn bộ kỉ niệm, ảnh, nhạc và vật phẩm đang áp dụng khi chế độ công khai đang bật.
 - Có thể tạo lại liên kết để liên kết cũ ngừng hoạt động.
-- Trang công khai không cho tương tác và đặt `noindex`; Open Graph preview ảnh bìa là phần cần hoàn thiện tiếp.
+- Trang công khai chỉ đọc nội dung; khách có thể phát nhạc và thao tác điều hướng/thu phóng bản đồ. Trang đặt `noindex`.
+- Sticker trả phí “Bản đồ kỉ niệm” cho phép ghim một địa điểm thật bằng tên và tọa độ. Vị trí chỉ xuất hiện trên trang công khai khi sticker đã được mua, đang áp dụng và chế độ công khai đang bật.
 
 ## 6. Kết thúc kết nối và xóa tài khoản
 
@@ -55,7 +56,7 @@ DearUs là website tiếng Việt để một cặp đôi lưu giữ kỉ niệm
 
 ## 7. Cửa hàng vật phẩm
 
-- Admin quản lý sticker và giao diện: tên, mô tả, ảnh, bảng màu/font, giá VND hoặc miễn phí, thứ tự và trạng thái hiển thị.
+- Admin quản lý sticker và giao diện: tên, mô tả, ảnh, bảng màu/font, giá VND hoặc miễn phí, thứ tự và trạng thái hiển thị. Sticker “Bản đồ kỉ niệm” có tính năng riêng và bắt buộc đặt giá lớn hơn 0.
 - Người dùng nhận vật phẩm miễn phí hoặc mua một lần. Một vật phẩm chỉ thuộc không gian đã nhận/mua, không thể chuyển sang không gian khác.
 - Khi hai người khôi phục đúng không gian trong 30 ngày, vật phẩm đã sở hữu trở lại cùng không gian. Khi hết thời hạn và không gian bị xóa, quyền sở hữu vật phẩm bị xóa vĩnh viễn.
 - Sản phẩm ưu tiên Việt Nam; thanh toán bằng VND qua payOS. API chỉ cấp vật phẩm sau khi xác minh webhook; không lưu dữ liệu thẻ.
