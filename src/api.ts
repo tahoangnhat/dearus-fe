@@ -1,7 +1,7 @@
 export type User = { id: string; email: string; displayName: string; avatarUrl: string | null; birthDate: string | null; role: 'USER' | 'ADMIN'; paired: boolean; coupleId: string | null }
 export type Partner = { id: string; displayName: string }
 export type Couple = { id: string; displayName: string; relationshipStartDate: string | null; publicEnabled: boolean; partnerA: Partner; partnerB: Partner }
-export type Memory = { id: string; title: string; happenedOn: string; body: string | null; location: string | null; category: string; tags: string[]; photoIds: string[]; songUrl: string | null; createdByName: string; createdAt: string; updatedAt: string }
+export type Memory = { id: string; title: string; happenedOn: string; body: string | null; location: string | null; category: string; tags: string[]; photoIds: string[]; songUrl: string | null; layoutJson: string | null; createdByName: string; createdAt: string; updatedAt: string }
 export type Photo = { id: string; originalName: string; width: number; height: number; byteSize: number; contentUrl: string; thumbnailUrl: string; createdAt: string }
 export type Song = { id: string; title: string; artist: string | null; url: string; sortOrder: number; createdAt: string }
 export type StoreItem = { id: string; slug: string; name: string; type: 'STICKER' | 'THEME'; featureKey: 'MEMORY_MAP' | null; description: string | null; assetUrl: string | null; backgroundColor: string; accentColor: string; fontFamily: string; priceVnd: number; visible: boolean; displayOrder: number; owned: boolean; applied: boolean; acquiredAt: string | null }
