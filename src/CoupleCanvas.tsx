@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { api, type Photo, type PublicWorkspace, type Workspace } from './api'
+import { parseMemoryLayout, serializeMemoryLayout, type DesignItem, type DesignMap, type DesignMusic, type DesignNote, type DesignPhoto, type DesignSticker } from './memory-design'
+
+type SettingsRenderer = (openShop: () => void) => ReactNode
+type CoupleCanvasProps = {
+  data: Workspace
+  onReload: () => Promise<void>
+  onLogout: () => void
+  onNotify: (message: string) => void
+  settingsContent: SettingsRenderer
+  shopContent: ReactNode
+  notificationContent?: ReactNode
+}
+type Drag = { id: string; pointerId: number; startX: number; startY: number; originX: number; originY: number; moved: boolean }
+type LightboxPhoto = Photo
+type CanvasItemStyle = CSSProperties & { '--item-rotation': string; '--photo-size': string }
+type SeedItem = Omit<DesignPhoto, 'x' | 'y'> | Omit<DesignSticker, 'x' | 'y'> | Omit<DesignMusic, 'x' | 'y'> | Omit<DesignNote, 'x' | 'y'> | Omit<DesignMap, 'x' | 'y'>
+
+const stickerChoices = ['♡', '🌷', '✿', '🦋', '🎀', '☁️', '🍓', '✦', '🐻', '🌙', '🕊️', '💌', '☀️', '☕', '🪻', '✨']
+
+export default function CoupleCanvas({ data, onReload, onLogout, onNotify, settingsContent, shopContent, notificationContent }: CoupleCanvasProps) {
+  const [items, setItems] = useState<DesignItem[]>(() => data.canvasJson ? parseMemoryLayout(data.canvasJson) : seedCanvas(data))
+  const itemsRef = useRef(items)
+  const saveTimer = useRef<number | null>(null)
+  const saveVersion = useRef(0)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const initialSave = useRef(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const ignoreClick = useRef(false)
+  const onNotifyRef = useRef(onNotify)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [stickerPicker, setStickerPicker] = useState(false)
+  const [musicDialog, setMusicDialog] = useState(false)
+  const [musicUrl, setMusicUrl] = useState('')
+  const [musicTitle, setMusicTitle] = useState('')
+  const [lightbox, setLightbox] = useState<LightboxPhoto | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'shop' | null>(() => new URLSearchParams(location.search).has('order') ? 'shop' : null)
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
+  const [actionError, setActionError] = useState('')
+  const photoLookup = useMemo(() => new Map(data.photos.map(photo => [photo.id, photo])), [data.photos])
+  const mapSticker = data.items.find(item => item.featureKey === 'MEMORY_MAP')
+  const mapAvailable = Boolean(mapSticker?.owned && mapSticker.applied && data.mapLocation)
+
+  onNotifyRef.current = onNotify
+  itemsRef.current = items
+
+  const queueSave = useCallback((next: DesignItem[]) => {
+    itemsRef.current = next
+    setItems(next)
+    setSaveState('saving')
+    const version = ++saveVersion.current
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      saveQueue.current = saveQueue.current.catch(() => undefined).then(async () => {
+        await api('/api/couple/canvas', { method: 'PUT', body: JSON.stringify({ canvasJson: serializeMemoryLayout(next) }) })
+        if (version === saveVersion.current) setSaveState('saved')
+      }).catch(error => {
+        if (version === saveVersion.current) setSaveState('error')
+        onNotifyRef.current(error instanceof Error ? 'Chưa đồng bộ được trang. Hãy kiểm tra kết nối rồi thử lại.' : 'Chưa đồng bộ được trang.')
+      })
+    }, 550)
+  }, [])
+
+  useEffect(() => {
+    if (data.canvasJson) return
+    if (initialSave.current) return
+    initialSave.current = true
+    queueSave(itemsRef.current)
+  }, [data.canvasJson, queueSave])
+
+  useEffect(() => () => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
+  }, [])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const closeIfOutside = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeIfOutside)
+    return () => document.removeEventListener('pointerdown', closeIfOutside)
+  }, [menuOpen])
+
+  const updateItem = (id: string, transform: (item: DesignItem) => DesignItem) => {
+    queueSave(itemsRef.current.map(item => item.id === id ? transform(item) : item))
+  }
+  const addItem = (item: DesignItem) => {
+    if (itemsRef.current.length >= 200) {
+      setActionError('Trang đã có 200 vật phẩm. Hãy bỏ bớt vật phẩm trước khi thêm tiếp.')
+      return
+    }
+    setActionError('')
+    queueSave([...itemsRef.current, item])
+    setSelected(item.id)
+  }
+  const removeItem = (id: string) => {
+    queueSave(itemsRef.current.filter(item => item.id !== id))
+    setSelected(null)
+  }
+  const addPhotoFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length) return
+    if (files.length > 30) { setActionError('Mỗi lần có thể tải lên tối đa 30 ảnh.'); return }
+    if (itemsRef.current.length + files.length > 200) { setActionError('Trang đã gần đầy. Hãy bỏ bớt vật phẩm trước khi thêm ảnh.'); return }
+    setActionError('')
+    const form = new FormData()
+    files.forEach(file => form.append('files', file))
+    try {
+      const created = await api<Photo[]>('/api/couple/photos', { method: 'POST', body: form })
+      const additions: DesignPhoto[] = created.map((photo, index) => ({
+        id: photo.id, type: 'photo', ...nextPosition(itemsRef.current.length + index),
+        rotation: (index % 2 ? 3 : -3), size: 22, note: '',
+      }))
+      queueSave([...itemsRef.current, ...additions])
+      setSelected(additions[0]?.id ?? null)
+      await onReload()
+      onNotify(`Đã thêm ${created.length} ảnh vào trang.`)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Không tải được ảnh lên.')
+    }
+  }
+  const addNote = () => {
+    const note: DesignNote = { id: makeId('note'), type: 'note', ...nextPosition(itemsRef.current.length), rotation: -2, width: 270, title: '', text: '' }
+    addItem(note)
+  }
+  const addSticker = (emoji: string) => {
+    const sticker: DesignSticker = { id: makeId('sticker'), type: 'sticker', emoji, ...nextPosition(itemsRef.current.length), rotation: itemsRef.current.length % 2 ? 7 : -6, size: 54 }
+    addItem(sticker)
+  }
+  const submitMusic = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    let url: URL
+    try { url = new URL(musicUrl.trim()) } catch { setActionError('Hãy dán một liên kết bài hát hợp lệ.'); return }
+    if (url.protocol !== 'https:') { setActionError('Liên kết nhạc cần bắt đầu bằng https://.'); return }
+    const music: DesignMusic = { id: makeId('music'), type: 'music', ...nextPosition(itemsRef.current.length), rotation: 2, url: url.toString(), title: musicTitle.trim() || providerName(url.toString()) }
+    addItem(music)
+    setMusicUrl(''); setMusicTitle(''); setMusicDialog(false); setActionError('')
+  }
+  const addMap = () => {
+    setStickerPicker(false)
+    if (!mapAvailable) {
+      if (!mapSticker?.owned) {
+        setDialog('shop')
+        onNotify('Sticker Bản đồ kỉ niệm là vật phẩm trả phí trong cửa hàng.')
+      } else {
+        setDialog('settings')
+        onNotify('Hãy bật sticker Bản đồ và ghim một địa điểm trong Cài đặt.')
+      }
+      return
+    }
+    const existing = itemsRef.current.find(item => item.type === 'map')
+    if (existing) { setSelected(existing.id); return }
+    addItem({ id: 'memory-map', type: 'map', ...nextPosition(itemsRef.current.length), rotation: -2 } as DesignMap)
+  }
+  const beginDrag = (event: ReactPointerEvent<HTMLElement>, item: DesignItem) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('[data-no-drag]')) return
+    event.preventDefault()
+    event.stopPropagation()
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* Some touch browsers do not expose pointer capture. */ }
+    drag.current = { id: item.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: item.x, originY: item.y, moved: false }
+    ignoreClick.current = false
+    setSelected(item.id)
+  }
+  const moveDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const current = drag.current
+    const bounds = stage.current?.getBoundingClientRect()
+    if (!current || current.pointerId !== event.pointerId || !bounds) return
+    const dx = event.clientX - current.startX
+    const dy = event.clientY - current.startY
+    if (Math.abs(dx) + Math.abs(dy) > 3) current.moved = true
+    if (!current.moved) return
+    const x = clamp(current.originX + dx / bounds.width * 100, 2, 98)
+    const y = clamp(current.originY + dy / bounds.height * 100, 2, 98)
+    updateItem(current.id, item => ({ ...item, x, y }))
+  }
+  const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (drag.current?.pointerId !== event.pointerId) return
+    ignoreClick.current = drag.current.moved
+    drag.current = null
+    window.setTimeout(() => { ignoreClick.current = false }, 0)
+  }
+  const rotateSelected = (degrees: number) => {
+    if (!selected) return
+    updateItem(selected, item => ({ ...item, rotation: clamp(item.rotation + degrees, 0, -45, 45) }))
+  }
+  const resizeSelected = (delta: number) => {
+    if (!selected) return
+    updateItem(selected, item => item.type === 'photo' ? { ...item, size: clamp(item.size + delta, 22, 14, 46) } : item.type === 'sticker' ? { ...item, size: clamp(item.size + delta, 54, 28, 84) } : item.type === 'note' ? { ...item, width: clamp(item.width + delta * 5, 270, 190, 380) } : item)
+  }
+  const startPhoto = (id: string) => {
+    if (ignoreClick.current) return
+    const photo = photoLookup.get(id)
+    if (photo) setLightbox(photo)
+  }
+  const canvasHeight = Math.max(typeof window === 'undefined' ? 1100 : window.innerHeight - 86, 1100, Math.ceil(items.length / 4) * 260)
+  const selectedItem = items.find(item => item.id === selected)
+  const closeSettingsOrShop = () => {
+    const refreshWorkspace = dialog === 'shop'
+    setDialog(null)
+    if (refreshWorkspace) void onReload()
+  }
+
+  return <main className="couple-canvas-app">
+    <header className="canvas-header">
+      <a className="canvas-brand" href="/"><span className="canvas-brand-mark">♡</span><span>Dear Us</span></a>
+      <div className="canvas-couple-title"><b>{data.couple.displayName}</b><span>Góc chung của hai bạn</span></div>
+      <div className="canvas-header-actions">
+        {saveState === 'error' ? <button className="canvas-save-state error" onClick={() => queueSave(itemsRef.current)}>Thử lưu lại</button> : <span className={'canvas-save-state ' + saveState}>{saveState === 'saved' ? 'Đã lưu' : 'Đang lưu…'}</span>}
+        {notificationContent}
+        <div className="canvas-profile-wrap" ref={menu}>
+          <button className="canvas-profile-trigger" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen(value => !value)}>
+            <span className="canvas-profile-avatar">{data.me.avatarUrl ? <img src={data.me.avatarUrl} alt="" /> : data.me.displayName.trim().charAt(0).toUpperCase()}</span>
+            <span className="canvas-profile-name">{data.me.displayName}</span><span className="canvas-profile-chevron">⌄</span>
+          </button>
+          {menuOpen && <div className="canvas-profile-menu" role="menu">
+            <div className="canvas-menu-identities"><b>{data.me.displayName}</b><span>Cùng {data.partner.displayName}</span></div>
+            <button role="menuitem" onClick={() => { setMenuOpen(false); setDialog('settings') }}>Cài đặt không gian</button>
+            <button role="menuitem" onClick={() => { setMenuOpen(false); setDialog('shop') }}>Sticker và vật phẩm</button>
+            {data.me.role === 'ADMIN' && <button role="menuitem" onClick={() => { location.href = '/admin' }}>Quản trị viên</button>}
+            <button role="menuitem" className="canvas-menu-logout" onClick={onLogout}>Đăng xuất</button>
+          </div>}
+        </div>
+      </div>
+    </header>
+
+    <section className="canvas-scroll-area">
+      <div className="canvas-stage" ref={stage} style={{ minHeight: `${canvasHeight}px` }} onPointerDown={event => { if (event.target === event.currentTarget) setSelected(null) }}>
+        {items.length === 0 && <div className="canvas-empty-hint"><span>♡</span><p>Dành cho những trái tim biết yêu<br />cùng những tâm hồn lãng mạn.</p><small>Thêm ảnh, lời nhắn hay giai điệu để bắt đầu.</small></div>}
+        {items.map(item => {
+          const style = itemStyle(item)
+          const isSelected = selected === item.id
+          if (item.type === 'photo') {
+            const photo = photoLookup.get(item.id)
+            if (!photo) return null
+            return <figure key={item.id} className={'canvas-item canvas-photo ' + (isSelected ? 'is-selected' : '')} style={style} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => startPhoto(item.id)} aria-label={'Ảnh ' + photo.originalName}>
+              <img src={photo.thumbnailUrl} width={photo.width} height={photo.height} alt={photo.originalName} draggable={false} />
+              <button type="button" className="canvas-photo-open" data-no-drag aria-label="Mở ảnh xem lớn" onClick={event => { event.stopPropagation(); startPhoto(item.id) }}>⌕</button>
+              <textarea data-no-drag className="canvas-photo-caption" aria-label="Ghi chú cho ảnh" value={item.note ?? ''} maxLength={500} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'photo' ? { ...current, note: event.target.value } : current)} placeholder="Ghi lại điều bạn muốn nhớ…" rows={item.note ? 2 : 1} />
+              {isSelected && <button data-no-drag className="canvas-item-remove" aria-label="Bỏ ảnh khỏi trang" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}
+            </figure>
+          }
+          if (item.type === 'note') return <article key={item.id} className={'canvas-item canvas-note ' + (isSelected ? 'is-selected' : '')} style={style} onClick={() => setSelected(item.id)}>
+            <header className="canvas-item-handle" onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}><span>✦ MỘT LỜI NHẮN</span>{isSelected && <button data-no-drag aria-label="Bỏ ghi chú" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}</header>
+            <input data-no-drag value={item.title} maxLength={120} placeholder="Một điều muốn nhớ" aria-label="Tiêu đề ghi chú" onPointerDown={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'note' ? { ...current, title: event.target.value } : current)} />
+            <textarea data-no-drag value={item.text} maxLength={3000} rows={4} placeholder="Viết vài dòng thật lòng…" aria-label="Nội dung ghi chú" onPointerDown={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'note' ? { ...current, text: event.target.value } : current)} />
+            <span className="canvas-note-heart">♡</span>
+          </article>
+          if (item.type === 'sticker') return <div key={item.id} className={'canvas-item canvas-sticker ' + (isSelected ? 'is-selected' : '')} style={style} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => setSelected(item.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setSelected(item.id) }} role="button" tabIndex={0} aria-label={`Sticker ${item.emoji}; kéo để di chuyển`}>
+            <span>{item.emoji}</span>{isSelected && <button data-no-drag aria-label="Bỏ sticker" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}
+          </div>
+          if (item.type === 'music') return <article key={item.id} className={'canvas-item canvas-music ' + (isSelected ? 'is-selected' : '')} style={style} onClick={() => setSelected(item.id)}>
+            <header className="canvas-item-handle" onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}><span>♫ GIAI ĐIỆU CỦA HAI BẠN</span>{isSelected && <button data-no-drag aria-label="Bỏ nhạc" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}</header>
+            <b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}
+          </article>
+          if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={isSelected} onSelect={() => setSelected(item.id)} onRemove={() => removeItem(item.id)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} />
+          return null
+        })}
+      </div>
+    </section>
+
+    {selectedItem && <div className="canvas-selection-tools" role="toolbar" aria-label="Công cụ chỉnh vật phẩm">
+      <span>Đang chọn {itemLabel(selectedItem)}</span><i />
+      <button onClick={() => rotateSelected(-8)} aria-label="Xoay trái">↶</button><button onClick={() => rotateSelected(8)} aria-label="Xoay phải">↷</button>
+      {(selectedItem.type === 'photo' || selectedItem.type === 'sticker' || selectedItem.type === 'note') && <><button onClick={() => resizeSelected(-2)} aria-label="Thu nhỏ">−</button><button onClick={() => resizeSelected(2)} aria-label="Phóng to">＋</button></>}
+      <button className="canvas-tool-delete" onClick={() => removeItem(selectedItem.id)} aria-label="Bỏ khỏi trang">Bỏ</button>
+    </div>}
+
+    {actionError && <div className="canvas-action-error" role="alert"><span>{actionError}</span><button onClick={() => setActionError('')} aria-label="Đóng thông báo">×</button></div>}
+    <input ref={photoInput} className="canvas-visually-hidden" type="file" accept="image/jpeg,image/png" multiple onChange={event => void addPhotoFiles(event)} />
+    <div className="canvas-dock-wrap">
+      {stickerPicker && <div className="canvas-sticker-picker"><div><b>Chọn sticker</b><button aria-label="Đóng" onClick={() => setStickerPicker(false)}>×</button></div><div className="canvas-sticker-options">{stickerChoices.map(emoji => <button key={emoji} aria-label={'Thêm sticker ' + emoji} onClick={() => addSticker(emoji)}>{emoji}</button>)}</div><button className="canvas-map-option" onClick={addMap}>⌖ {mapAvailable ? 'Thêm bản đồ kỉ niệm' : 'Bản đồ kỉ niệm · xem vật phẩm'}</button></div>}
+      <div className="canvas-dock" role="toolbar" aria-label="Thêm vào trang">
+        <button onClick={() => photoInput.current?.click()}><span>▧</span><b>Ảnh</b></button>
+        <button onClick={addNote}><span>✎</span><b>Ghi chú</b></button>
+        <button onClick={() => { setActionError(''); setMusicDialog(true) }}><span>♫</span><b>Nhạc</b></button>
+        <button className={stickerPicker ? 'active' : ''} onClick={() => setStickerPicker(value => !value)}><span>✧</span><b>Sticker</b></button>
+      </div>
+      <small className="canvas-dock-caption">Kéo để di chuyển · chọn vật phẩm để xoay hoặc bỏ</small>
+    </div>
+
+    {musicDialog && <div className="canvas-modal-shade" onClick={() => setMusicDialog(false)}><section className="canvas-modal canvas-music-dialog" role="dialog" aria-modal="true" aria-labelledby="canvas-music-heading" onClick={event => event.stopPropagation()}>
+      <button className="canvas-modal-close" aria-label="Đóng" onClick={() => setMusicDialog(false)}>×</button><span className="canvas-eyebrow">GIAI ĐIỆU CỦA HAI BẠN</span><h2 id="canvas-music-heading">Thêm một bài hát</h2><p>Dán liên kết YouTube hoặc Spotify để đặt trình phát ngay trên trang.</p>
+      <form onSubmit={submitMusic}><label>Liên kết bài hát<input type="url" required value={musicUrl} onChange={event => setMusicUrl(event.target.value)} placeholder="https://open.spotify.com/..." /></label><label>Tên hiển thị <small>không bắt buộc</small><input value={musicTitle} onChange={event => setMusicTitle(event.target.value)} maxLength={120} placeholder="Bài hát của chúng mình" /></label>{actionError && <div className="form-error">{actionError}</div>}<div className="canvas-modal-actions"><button type="button" className="canvas-secondary-button" onClick={() => setMusicDialog(false)}>Để sau</button><button className="canvas-primary-button" type="submit">Đặt lên trang</button></div></form>
+    </section></div>}
+
+    {dialog && <div className="canvas-modal-shade" onClick={closeSettingsOrShop}><section className="canvas-modal canvas-settings-modal" role="dialog" aria-modal="true" aria-label={dialog === 'settings' ? 'Cài đặt không gian' : 'Cửa hàng vật phẩm'} onClick={event => event.stopPropagation()}>
+      <header><div><span className="canvas-eyebrow">DEAR US</span><h2>{dialog === 'settings' ? 'Cài đặt không gian' : 'Sticker và vật phẩm'}</h2></div><button className="canvas-modal-close" aria-label="Đóng" onClick={closeSettingsOrShop}>×</button></header>
+      <div className="canvas-modal-content">{dialog === 'settings' ? settingsContent(() => setDialog('shop')) : shopContent}</div>
+    </section></div>}
+
+    {lightbox && <PhotoLightbox photo={lightbox} onClose={() => setLightbox(null)} />}
+  </main>
+}
+
+export function PublicCanvas({ data }: { data: PublicWorkspace }) {
+  const [lightbox, setLightbox] = useState<Photo | null>(null)
+  const items = useMemo(() => data.canvasJson ? parseMemoryLayout(data.canvasJson) : seedCanvas(data), [data.canvasJson, data.memories, data.photos, data.songs, data.mapLocation, data.items])
+  const photoLookup = useMemo(() => new Map(data.photos.map(photo => [photo.id, photo])), [data.photos])
+  return <main className="couple-canvas-app couple-canvas-public">
+    <header className="canvas-header canvas-public-header"><a className="canvas-brand" href="/"><span className="canvas-brand-mark">♡</span><span>Dear Us</span></a><div className="canvas-couple-title"><b>{data.couple.displayName}</b><span>Một trang nhỏ của hai bạn</span></div><span className="public-canvas-label">ĐƯỢC CHIA SẺ BẰNG TÌNH YÊU</span></header>
+    <div className="canvas-scroll-area"><div className="canvas-stage canvas-public-stage" style={{ minHeight: `${Math.max(typeof window === 'undefined' ? 1100 : window.innerHeight - 86, 1100, Math.ceil(items.length / 4) * 260)}px` }}>
+      {!items.length && <div className="canvas-empty-hint"><span>♡</span><p>Dành cho những trái tim biết yêu<br />cùng những tâm hồn lãng mạn.</p></div>}
+      {items.map(item => {
+        const style = itemStyle(item)
+        if (item.type === 'photo') {
+          const photo = photoLookup.get(item.id)
+          return photo ? <figure key={item.id} className="canvas-item canvas-photo public-canvas-photo" style={style}><button className="canvas-photo-open" onClick={() => setLightbox(photo)} aria-label={'Mở ảnh ' + photo.originalName}><img src={photo.thumbnailUrl} width={photo.width} height={photo.height} alt={photo.originalName} /></button>{item.note && <figcaption className="canvas-photo-caption-readonly">{item.note}</figcaption>}</figure> : null
+        }
+        if (item.type === 'note') return <article key={item.id} className="canvas-item canvas-note public-canvas-note" style={style}><header><span>✦ MỘT LỜI NHẮN</span></header><b>{item.title}</b>{item.text && <p>{item.text}</p>}<span className="canvas-note-heart">♡</span></article>
+        if (item.type === 'sticker') return <span key={item.id} className="canvas-item canvas-sticker public-canvas-sticker" style={style} aria-hidden="true">{item.emoji}</span>
+        if (item.type === 'music') return <article key={item.id} className="canvas-item canvas-music public-canvas-music" style={style}><header><span>♫ GIAI ĐIỆU CỦA HAI BẠN</span></header><b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}</article>
+        if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={false} readOnly onSelect={() => undefined} onRemove={() => undefined} />
+        return null
+      })}
+    </div></div>
+    <footer className="canvas-public-footer"><span>♡</span> Dành cho những trái tim biết yêu cùng những tâm hồn lãng mạn</footer>
+    {lightbox && <PhotoLightbox photo={lightbox} onClose={() => setLightbox(null)} />}
+  </main>
+}
+
+function MapCanvasCard({ item, location, selected, readOnly = false, onSelect, onRemove, onPointerDown, onPointerMove, onPointerUp }: {
+  item: DesignMap; location: PublicWorkspace['mapLocation'] | Workspace['mapLocation']; selected: boolean; readOnly?: boolean
+  onSelect: () => void; onRemove: () => void; onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void; onPointerUp?: (event: ReactPointerEvent<HTMLElement>) => void
+}) {
+  if (!location) return null
+  return <article className={'canvas-item canvas-map ' + (selected ? 'is-selected' : '') + (readOnly ? ' public-canvas-map' : '')} style={itemStyle(item)} onClick={onSelect}>
+    <header className={readOnly ? '' : 'canvas-item-handle'} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><span>⌖ MỘT NƠI MÌNH MUỐN NHỚ</span>{selected && !readOnly && <button data-no-drag aria-label="Bỏ bản đồ" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onRemove() }}>×</button>}</header>
+    <div className="canvas-map-preview"><iframe src={mapEmbedUrl(location.latitude, location.longitude)} title={'Bản đồ ' + location.label} loading="lazy" referrerPolicy="no-referrer" tabIndex={-1} /></div><strong>{location.label}</strong><small>{location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}</small>
+  </article>
+}
+
+function MusicPlayer({ url, title }: { url: string; title: string }) {
+  const embed = songEmbedUrl(url)
+  return embed ? <iframe className="canvas-music-player" src={embed} title={title} loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" /> : <a className="canvas-music-link" href={url} target="_blank" rel="noreferrer">Mở bài hát ↗</a>
+}
+
+function PhotoLightbox({ photo, onClose }: { photo: Photo; onClose: () => void }) {
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [onClose])
+  return <div className="canvas-lightbox" onClick={onClose} role="presentation"><button className="canvas-lightbox-close" aria-label="Đóng ảnh" onClick={onClose}>×</button><figure onClick={event => event.stopPropagation()}><img src={photo.contentUrl} width={photo.width} height={photo.height} alt={photo.originalName} /><figcaption>{photo.originalName}</figcaption></figure></div>
+}
+
+function seedCanvas(data: Workspace | PublicWorkspace): DesignItem[] {
+  const seeded: SeedItem[] = []
+  const seen = new Set<string>()
+  for (const memory of data.memories) {
+    for (const id of memory.photoIds ?? []) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      const saved = parseMemoryLayout(memory.layoutJson).find((item): item is DesignPhoto => item.type === 'photo' && item.id === id)
+      seeded.push({ id, type: 'photo', rotation: saved?.rotation ?? (seeded.length % 2 ? 3 : -3), size: saved?.size ?? 22, note: saved?.note ?? '' })
+    }
+    const text = [memory.body, memory.location ? '⌖ ' + memory.location : '', new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(memory.happenedOn + 'T00:00:00'))].filter(Boolean).join('\n')
+    seeded.push({ id: 'legacy-note-' + memory.id, type: 'note', rotation: -2, width: 270, title: memory.title, text })
+    if (memory.songUrl) seeded.push({ id: 'legacy-music-' + memory.id, type: 'music', rotation: 1, url: memory.songUrl, title: memory.title })
+  }
+  for (const photo of data.photos) {
+    if (seen.has(photo.id)) continue
+    seen.add(photo.id)
+    seeded.push({ id: photo.id, type: 'photo', rotation: seeded.length % 2 ? 3 : -3, size: 22, note: '' })
+  }
+  const musicUrls = new Set(seeded.flatMap(item => item.type === 'music' && item.url ? [item.url] : []))
+  for (const song of data.songs) if (!musicUrls.has(song.url)) seeded.push({ id: 'legacy-song-' + song.id, type: 'music', rotation: 2, url: song.url, title: song.title })
+  if (data.mapLocation && data.items.some(item => item.featureKey === 'MEMORY_MAP' && item.applied)) seeded.push({ id: 'memory-map', type: 'map', rotation: -2 })
+  const rows = Math.max(1, Math.ceil(seeded.length / 4))
+  return seeded.slice(0, 200).map((item, index) => ({ ...item, x: 13 + (index % 4) * 24, y: rows === 1 ? 48 : 15 + Math.floor(index / 4) * (70 / (rows - 1)) })) as DesignItem[]
+}
+
+function itemStyle(item: DesignItem): CanvasItemStyle {
+  return { left: `${item.x}%`, top: `${item.y}%`, transform: `translate(-50%, -50%) rotate(${item.rotation}deg)`, '--item-rotation': `${item.rotation}deg`, '--photo-size': item.type === 'photo' ? `${item.size}%` : '22%', ...(item.type === 'note' ? { width: `min(${item.width}px, calc(100vw - 40px))` } : item.type === 'sticker' ? { fontSize: `${item.size}px` } : {}) }
+}
+
+function nextPosition(index: number) {
+  return { x: 15 + (index * 29) % 70, y: 25 + (index * 37) % 60 }
+}
+function clamp(value: number, min: number, max: number) { return Math.min(max, Math.max(min, value)) }
+function makeId(prefix: string) { return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 9)}` }
+function itemLabel(item: DesignItem) { return item.type === 'photo' ? 'ảnh' : item.type === 'note' ? 'ghi chú' : item.type === 'music' ? 'giai điệu' : item.type === 'map' ? 'bản đồ' : 'sticker' }
+function providerName(value: string) { try { return new URL(value).hostname.replace(/^www\./, '') } catch { return 'Giai điệu của chúng mình' } }
+function songEmbedUrl(value: string): string | null {
+  try {
+    const url = new URL(value)
+    const host = url.hostname.replace(/^www\./, '').toLowerCase()
+    if (host === 'youtu.be') { const id = url.pathname.split('/').filter(Boolean)[0]; return id ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null }
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      const id = url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1]
+      return id ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) : null
+    }
+    if (host === 'open.spotify.com' && /^\/(?:track|album|playlist|episode|show)\/[\w-]+/.test(url.pathname)) return 'https://open.spotify.com/embed' + url.pathname
+  } catch { return null }
+  return null
+}
+function mapEmbedUrl(latitude: number, longitude: number) {
+  const pad = 0.012
+  const bbox = [longitude - pad, latitude - pad, longitude + pad, latitude + pad].map(value => value.toFixed(6)).join(',')
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${latitude},${longitude}`
+}

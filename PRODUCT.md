@@ -35,8 +35,15 @@ No comparative market position has been established. The confirmed product mecha
 - Invitations and pending connection-ending requests expire after 24 hours. A deleted account counts as agreeing to end its connection; the other member only needs to confirm.
 - A stored space can be restored within 30 days when both members agree. Its owned items return with that same space; after the retention period, the space and its items are deleted permanently.
 - Deleted memories remain in the trash for 14 days before permanent deletion.
-- Technical scope: React frontend, Spring Boot REST API, and PostgreSQL. The frontend consumes the API; visual work must not remove or fake its existing flows.
-- The requested redesign preserves current features, routes, Vietnamese copy, and behavior while improving typography and spacing.
+- Technical scope: React frontend, Spring Boot REST API, and PostgreSQL. The frontend consumes the API; keep authentication, invitations, recovery, profile, store, and sharing behavior backed by the API.
+- The connected-space redesign consolidates memory editing into one shared canvas and removes the category-based and multi-page memory browsing interface.
+
+## Connected-Space Experience
+
+- After pairing, the entire private workspace is one shared, full-page canvas. Do not show a sidebar, bottom navigation, category browser, or separate memory-creation flow.
+- Place the signed-in member's avatar in the top bar. Its dropdown opens settings, shared-space items, notifications, and account actions as overlays so the user stays on the canvas.
+- Partners add photos, notes, music links, and stickers directly to the canvas. Items can be moved and rotated; photo notes stay with their image, and clicking a photo opens it at full size.
+- Persist the canvas per couple so both partners and the read-only public share page use the same arrangement. The public link shows the same canvas without editing controls.
 
 ## Brand Commitments
 

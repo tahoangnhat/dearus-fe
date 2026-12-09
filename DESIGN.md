@@ -73,7 +73,7 @@ The interface stays calm and useful: broad spacing around headings, readable bod
 - Deep petrol panels with mineral-blue and coral route markers.
 - Warm serif display type paired with a clear Vietnamese sans serif.
 - Fine timeline rules, quiet borders, and restrained shadows.
-- Responsive layouts keep the same actions and navigation available.
+- Responsive layouts keep the same canvas editing tools and avatar settings available.
 
 ## Colors
 
@@ -122,7 +122,7 @@ Both font families are self-hosted with the Vietnamese glyph subset so precompos
 
 ## Layout
 
-The desktop workspace uses a 248px navigation rail, a flexible reading column, and a 276px relationship rail. At 1200px the right rail gives way to the main content. At 760px the workspace becomes a single column with bottom navigation; route stops stack vertically on very narrow screens.
+After two people connect, the workspace is one full-viewport canvas with a slim top bar. There is no persistent side or bottom navigation. Keep the canvas open and uncluttered; place the signed-in member's avatar at the upper right and open settings in an overlay from its dropdown. The same canvas becomes read-only on the public link. On phones, keep the add tools reachable at the bottom and make canvas objects easy to drag without hiding the photo controls.
 
 Keep content aligned to a 16px rhythm, with 24–32px between sections. Body paragraphs should stay near 65ch for comfortable reading. On small screens, controls become full width and dialogs become bottom sheets.
 
@@ -141,7 +141,7 @@ Controls use 9–10px corners; cards and dialogs use 14–16px corners. Inputs h
 - **Text field:** Soft near-white fill, blue-ink text, 46px minimum height, and a visible coral focus ring.
 - **Timeline route:** One thin mineral rule with coral stops, real dates, and optional locations. Preserve chronological order and show a useful empty state when no memories exist.
 - **Memory photos:** Preserve each uploaded image’s aspect ratio; do not crop the original in the memory or photo surfaces.
-- **Navigation:** Keep desktop sidebar and mobile bottom navigation familiar, persistent, and separate from decorative route artwork.
+- **Canvas tools:** Keep photo, note, music, and sticker actions in one compact floating toolbar. Selection controls for rotation, size, and removal appear only for the selected object.
 
 ## Do's and Don'ts
 
