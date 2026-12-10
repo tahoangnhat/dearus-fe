@@ -1,4 +1,4 @@
-type DesignScale = { scaleX?: number; scaleY?: number }
+type DesignScale = { scaleX?: number; scaleY?: number; resizeWidth?: number; resizeHeight?: number }
 export type MusicStyle = 'record' | 'vinyl' | 'cassette' | 'ticket'
 export type TextFontKey = 'literata' | 'be-vietnam' | 'georgia' | 'cursive'
 export type DesignPhoto = DesignScale & { id: string; type: 'photo'; x: number; y: number; rotation: number; size: number; note?: string; frameId?: string }
@@ -26,21 +26,29 @@ export function parseMemoryLayout(value: string | null | undefined): DesignItem[
       const x = clamp(item.x, 50, 3, 97)
       const y = clamp(item.y, 45, 2, 98)
       const rotation = clamp(item.rotation, 0, -45, 45)
-      const scaleX = clamp(item.scaleX, 1, 0.35, 3)
-      const scaleY = clamp(item.scaleY, 1, 0.35, 3)
+      const rawScaleX = clamp(item.scaleX, 1, 0.35, 3)
+      const rawScaleY = clamp(item.scaleY, 1, 0.35, 3)
+      // Older canvas data used independent X/Y transforms for edge dragging. Normalize
+      // those to a single scale so old text and artwork no longer appear stretched.
+      const uniformScale = clamp((rawScaleX + rawScaleY) / 2, 1, 0.35, 3)
+      const scaleX = uniformScale
+      const scaleY = uniformScale
+      const resizeWidth = typeof item.resizeWidth === 'number' && Number.isFinite(item.resizeWidth) ? clamp(item.resizeWidth, 280, 42, 1600) : undefined
+      const resizeHeight = typeof item.resizeHeight === 'number' && Number.isFinite(item.resizeHeight) ? clamp(item.resizeHeight, 220, 42, 1200) : undefined
+      const resize = { resizeWidth, resizeHeight }
       if (item.type === 'photo' && id) return [{ id, type: 'photo', x, y, rotation, scaleX, scaleY, size: clamp(item.size, 22, 14, 46), note: typeof item.note === 'string' ? item.note.slice(0, 500) : '', frameId: typeof item.frameId === 'string' ? item.frameId.slice(0, 80) : 'polaroid' }]
-      if (item.type === 'sticker' && id && typeof item.emoji === 'string') return [{ id, type: 'sticker', emoji: Array.from(item.emoji).slice(0, 4).join(''), x, y, rotation, scaleX, scaleY, size: clamp(item.size, 44, 28, 84) }]
-      if (item.type === 'music' && id) return [{ id, type: 'music', x, y, rotation, scaleX, scaleY, url: typeof item.url === 'string' ? item.url.slice(0, 500) : undefined, title: typeof item.title === 'string' ? item.title.slice(0, 120) : undefined, style: ['record', 'vinyl', 'cassette', 'ticket'].includes(String(item.style)) ? item.style as MusicStyle : 'record' }]
-      if (item.type === 'note' && id) return [{ id, type: 'note', x, y, rotation, scaleX, scaleY, width: clamp(item.width, 250, 190, 380), title: typeof item.title === 'string' ? item.title.slice(0, 120) : '', text: typeof item.text === 'string' ? item.text.slice(0, 3000) : '' }]
-      if (item.type === 'map') return [{ id: 'memory-map', type: 'map', x, y, rotation, scaleX, scaleY }]
+      if (item.type === 'sticker' && id && typeof item.emoji === 'string') return [{ id, type: 'sticker', emoji: Array.from(item.emoji).slice(0, 4).join(''), x, y, rotation, scaleX, scaleY, ...resize, size: clamp(item.size, 44, 28, 84) }]
+      if (item.type === 'music' && id) return [{ id, type: 'music', x, y, rotation, scaleX, scaleY, ...resize, url: typeof item.url === 'string' ? item.url.slice(0, 500) : undefined, title: typeof item.title === 'string' ? item.title.slice(0, 120) : undefined, style: ['record', 'vinyl', 'cassette', 'ticket'].includes(String(item.style)) ? item.style as MusicStyle : 'record' }]
+      if (item.type === 'note' && id) return [{ id, type: 'note', x, y, rotation, scaleX, scaleY, ...resize, width: clamp(item.width, 250, 190, 380), title: typeof item.title === 'string' ? item.title.slice(0, 120) : '', text: typeof item.text === 'string' ? item.text.slice(0, 3000) : '' }]
+      if (item.type === 'map') return [{ id: 'memory-map', type: 'map', x, y, rotation, scaleX, scaleY, ...resize }]
       if (item.type === 'text' && id) {
         const fonts: TextFontKey[] = ['literata', 'be-vietnam', 'georgia', 'cursive']
         const align = ['left', 'center', 'right'].includes(String(item.align)) ? item.align as DesignText['align'] : 'center'
         const color = typeof item.color === 'string' && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#254f55'
-        return [{ id, type: 'text', x, y, rotation, scaleX, scaleY, width: clamp(item.width, 280, 120, 600), text: typeof item.text === 'string' ? item.text.slice(0, 5000) : '', fontFamily: fonts.includes(item.fontFamily as TextFontKey) ? item.fontFamily as TextFontKey : 'literata', fontSize: clamp(item.fontSize, 30, 12, 96), color, align, bold: item.bold === true, italic: item.italic === true, letterSpacing: clamp(item.letterSpacing, 0, -1, 12), lineHeight: clamp(item.lineHeight, 1.35, 1, 2.4) }]
+        return [{ id, type: 'text', x, y, rotation, scaleX, scaleY, ...resize, width: clamp(item.width, 280, 120, 600), text: typeof item.text === 'string' ? item.text.slice(0, 5000) : '', fontFamily: fonts.includes(item.fontFamily as TextFontKey) ? item.fontFamily as TextFontKey : 'literata', fontSize: clamp(item.fontSize, 30, 12, 96), color, align, bold: item.bold === true, italic: item.italic === true, letterSpacing: clamp(item.letterSpacing, 0, -1, 12), lineHeight: clamp(item.lineHeight, 1.35, 1, 2.4) }]
       }
-      if (item.type === 'counter') return [{ id: 'love-counter', type: 'counter', x, y, rotation, scaleX, scaleY }]
-      if (item.type === 'gift' && id) return [{ id, type: 'gift', x, y, rotation, scaleX, scaleY, photoId: typeof item.photoId === 'string' ? item.photoId.slice(0, 80) : undefined }]
+      if (item.type === 'counter') return [{ id: 'love-counter', type: 'counter', x, y, rotation, scaleX, scaleY, ...resize }]
+      if (item.type === 'gift' && id) return [{ id, type: 'gift', x, y, rotation, scaleX, scaleY, ...resize, photoId: typeof item.photoId === 'string' ? item.photoId.slice(0, 80) : undefined }]
       return []
     })
   } catch {

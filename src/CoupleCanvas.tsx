@@ -13,7 +13,7 @@ type CoupleCanvasProps = {
   notificationContent?: ReactNode
 }
 type Drag = { id: string; pointerId: number; startX: number; startY: number; originX: number; originY: number; moved: boolean }
-type ResizeDrag = { id: string; pointerId: number; axis: 'x' | 'y'; startCoordinate: number; startScale: number; baseSize: number }
+type ResizeDrag = { id: string; pointerId: number; axis: 'x' | 'y'; startCoordinate: number; startSize: number; startWidth: number; startHeight: number; minWidth: number; minHeight: number; itemScale: number }
 type LightboxPhoto = Photo
 type CanvasItemStyle = CSSProperties & { '--item-rotation': string; '--photo-size': string }
 type SeedItem = Omit<DesignPhoto, 'x' | 'y'> | Omit<DesignSticker, 'x' | 'y'> | Omit<DesignMusic, 'x' | 'y'> | Omit<DesignNote, 'x' | 'y'> | Omit<DesignMap, 'x' | 'y'>
@@ -260,16 +260,24 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
     event.preventDefault()
     event.stopPropagation()
     const target = event.currentTarget.closest('.canvas-item') as HTMLElement | null
-    const baseSize = axis === 'x' ? target?.offsetWidth : target?.offsetHeight
-    if (!baseSize) return
+    const baseWidth = target?.offsetWidth
+    const baseHeight = target?.offsetHeight
+    if (!baseWidth || !baseHeight) return
+    const startWidth = baseWidth
+    const startHeight = baseHeight
+    const startSize = axis === 'x' ? startWidth : startHeight
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* Pointer capture may be unavailable on some browsers. */ }
     resizeDrag.current = {
       id: item.id,
       pointerId: event.pointerId,
       axis,
       startCoordinate: axis === 'x' ? event.clientX : event.clientY,
-      startScale: axis === 'x' ? item.scaleX ?? 1 : item.scaleY ?? 1,
-      baseSize,
+      startSize,
+      startWidth,
+      startHeight,
+      minWidth: item.type === 'sticker' ? 42 : item.type === 'note' ? 190 : item.type === 'music' ? 180 : item.type === 'map' ? 200 : 120,
+      minHeight: item.type === 'sticker' ? 42 : item.type === 'note' ? 180 : item.type === 'music' ? 200 : item.type === 'map' ? 260 : item.type === 'gift' ? 200 : 90,
+      itemScale: item.scaleX ?? 1,
     }
     setSelected(item.id)
   }
@@ -277,8 +285,14 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
     const current = resizeDrag.current
     if (!current || current.pointerId !== event.pointerId) return
     const coordinate = current.axis === 'x' ? event.clientX : event.clientY
-    const scale = clamp(current.startScale + (coordinate - current.startCoordinate) / current.baseSize, 0.35, 3)
-    updateItem(current.id, item => current.axis === 'x' ? { ...item, scaleX: scale } : { ...item, scaleY: scale })
+    const bounds = stage.current?.getBoundingClientRect()
+    const minimum = current.axis === 'x' ? current.minWidth : current.minHeight
+    const maximum = current.axis === 'x' ? Math.max(minimum, Math.min(1400, (bounds?.width ?? 1440) - 32)) : 1000
+    const size = clamp(current.startSize + (coordinate - current.startCoordinate) / current.itemScale, minimum, maximum)
+    updateItem(current.id, item => ({ ...item,
+      resizeWidth: current.axis === 'x' ? size : current.startWidth,
+      resizeHeight: current.axis === 'y' ? size : current.startHeight,
+    }))
   }
   const endResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (resizeDrag.current?.pointerId === event.pointerId) resizeDrag.current = null
@@ -295,11 +309,23 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
       scaleY: clamp((item.scaleY ?? 1) + delta, 0.35, 3),
     }))
   }
+  const moveLayer = (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => {
+    const current = itemsRef.current
+    const index = current.findIndex(item => item.id === id)
+    if (index < 0 || current.length < 2) return
+    const target = direction === 'top' ? current.length - 1 : direction === 'bottom' ? 0 : index + (direction === 'up' ? 1 : -1)
+    if (target < 0 || target >= current.length || target === index) return
+    const next = [...current]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    queueSave(next)
+    setSelected(id)
+  }
   const renderResizeHandles = (item: DesignItem) => <>
     <button type="button" className="canvas-resize-handle canvas-resize-width" data-no-drag aria-label="Kéo để chỉnh chiều rộng" title="Kéo để chỉnh chiều rộng" onPointerDown={event => beginResize(event, item, 'x')} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onClick={event => event.stopPropagation()}>↔</button>
     <button type="button" className="canvas-resize-handle canvas-resize-height" data-no-drag aria-label="Kéo để chỉnh chiều dài" title="Kéo để chỉnh chiều dài" onPointerDown={event => beginResize(event, item, 'y')} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onClick={event => event.stopPropagation()}>↕</button>
   </>
-  const startPhoto = (id: string) => {
+  const openPhoto = (id: string) => {
     if (ignoreClick.current) return
     const photo = photoLookup.get(id)
     if (photo) setLightbox(photo)
@@ -338,21 +364,19 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
     <section className="canvas-scroll-area">
       <div className="canvas-stage" ref={stage} style={{ minHeight: `${canvasHeight}px` }} onPointerDown={event => { if (event.target === event.currentTarget) setSelected(null) }}>
         {items.length === 0 && <div className="canvas-empty-hint"><span>♡</span><p>Dành cho những trái tim biết yêu<br />cùng những tâm hồn lãng mạn.</p><small>Thêm ảnh, lời nhắn hay giai điệu để bắt đầu.</small></div>}
-        {items.map(item => {
-          const style = itemStyle(item)
+      {items.map((item, layerIndex) => {
+          const style = itemStyle(item, layerIndex)
           const isSelected = selected === item.id
           if (item.type === 'photo') {
             const photo = photoLookup.get(item.id)
             if (!photo) return null
             const customFrame = data.items.find(frame => frame.id === item.frameId && frame.featureKey === 'PHOTO_FRAME' && frame.owned)
             const frameClass = photoFrameClass(item.frameId, Boolean(customFrame))
-            return <figure key={item.id} className={'canvas-item canvas-photo ' + frameClass + (isSelected ? ' is-selected' : '')} style={photoFrameStyle(style, customFrame)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => startPhoto(item.id)} aria-label={'Ảnh ' + photo.originalName}>
+            return <figure key={item.id} className={'canvas-item canvas-photo ' + frameClass + (isSelected ? ' is-selected' : '')} style={photoFrameStyle(style, customFrame)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => { if (!ignoreClick.current) setSelected(item.id) }} onDoubleClick={event => { if (!(event.target as HTMLElement).closest('[data-no-drag]')) openPhoto(item.id) }} aria-label={'Ảnh ' + photo.originalName + ' · nhấp một lần để chọn, nhấp đúp để xem lớn'} title="Nhấp một lần để chọn · nhấp đúp để xem ảnh lớn">
               <img src={photo.thumbnailUrl} width={photo.width} height={photo.height} alt={photo.originalName} draggable={false} />
-              <button type="button" className="canvas-photo-open" data-no-drag aria-label="Mở ảnh xem lớn" onClick={event => { event.stopPropagation(); startPhoto(item.id) }}>⌕</button>
               <textarea data-no-drag className="canvas-photo-caption" aria-label="Ghi chú cho ảnh" value={item.note ?? ''} maxLength={500} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'photo' ? { ...current, note: event.target.value } : current)} placeholder="Ghi lại điều bạn muốn nhớ…" rows={item.note ? 2 : 1} />
               {customFrame?.assetUrl && <img className="canvas-custom-frame-art" src={customFrame.assetUrl} alt="" aria-hidden="true" />}
               {isSelected && <button data-no-drag className="canvas-item-remove" aria-label="Bỏ ảnh khỏi trang" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}
-              {isSelected && renderResizeHandles(item)}
             </figure>
           }
           if (item.type === 'note') return <article key={item.id} className={'canvas-item canvas-note ' + (isSelected ? 'is-selected' : '')} style={style} onClick={() => setSelected(item.id)}>
@@ -371,7 +395,7 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
             <b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}
             {isSelected && renderResizeHandles(item)}
           </article>
-          if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={isSelected} onSelect={() => setSelected(item.id)} onRemove={() => removeItem(item.id)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} resizeHandles={isSelected ? renderResizeHandles(item) : null} />
+          if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={isSelected} style={style} onSelect={() => setSelected(item.id)} onRemove={() => removeItem(item.id)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} resizeHandles={isSelected ? renderResizeHandles(item) : null} />
           if (item.type === 'text') return <article key={item.id} className={'canvas-item canvas-free-text ' + (isSelected ? 'is-selected' : '')} style={style} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => setSelected(item.id)}>
             <textarea data-no-drag value={item.text} maxLength={5000} rows={3} placeholder={isSelected ? 'Viết điều bạn muốn lưu giữ…' : ''} aria-label="Văn bản trên trang" onPointerDown={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'text' ? { ...current, text: event.target.value } : current)} />
             {isSelected && <button data-no-drag className="canvas-item-remove" aria-label="Bỏ văn bản" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}
@@ -404,6 +428,12 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
       {selectedItem.type === 'gift' && <button className="canvas-tool-text" onClick={() => setGiftDialog(selectedItem.id)}>Ảnh trong hộp</button>}
       {selectedItem.type === 'text' && <button className="canvas-tool-text" onClick={() => setTextEditorOpen(value => !value)} aria-expanded={textEditorOpen}>Aa</button>}
       {selectedItem.type === 'music' && <select className="canvas-music-style-select" aria-label="Kiểu khung nhạc" value={selectedItem.style || 'record'} onChange={event => updateItem(selectedItem.id, item => item.type === 'music' ? { ...item, style: event.target.value as MusicStyle } : item)}>{musicStyles.map(style => <option key={style.value} value={style.value}>{style.label}</option>)}</select>}
+      <div className="canvas-layer-controls" role="group" aria-label="Xếp lớp">
+        <button onClick={() => moveLayer(selectedItem.id, 'up')} aria-label="Lên một lớp" title="Lên một lớp">↑</button>
+        <button onClick={() => moveLayer(selectedItem.id, 'down')} aria-label="Xuống một lớp" title="Xuống một lớp">↓</button>
+        <button onClick={() => moveLayer(selectedItem.id, 'top')} aria-label="Lên trên cùng" title="Lên trên cùng">⇈</button>
+        <button onClick={() => moveLayer(selectedItem.id, 'bottom')} aria-label="Xuống dưới cùng" title="Xuống dưới cùng">⇊</button>
+      </div>
       <button className="canvas-tool-delete" onClick={() => removeItem(selectedItem.id)} aria-label="Bỏ khỏi trang">Bỏ</button>
     </div>}
 
@@ -464,8 +494,8 @@ export function PublicCanvas({ data }: { data: PublicWorkspace }) {
     <header className="canvas-header canvas-public-header"><a className="canvas-brand" href="/"><span className="canvas-brand-mark">♡</span><span>Dear Us</span></a><div className="canvas-couple-title"><b>{data.couple.displayName}</b><span>Một trang nhỏ của hai bạn</span></div><span className="public-canvas-label">ĐƯỢC CHIA SẺ BẰNG TÌNH YÊU</span></header>
     <div className="canvas-scroll-area"><div className="canvas-stage canvas-public-stage" style={{ minHeight: `${Math.max(typeof window === 'undefined' ? 1100 : window.innerHeight - 86, 1100, Math.ceil(items.length / 4) * 260)}px` }}>
       {!items.length && <div className="canvas-empty-hint"><span>♡</span><p>Dành cho những trái tim biết yêu<br />cùng những tâm hồn lãng mạn.</p></div>}
-      {items.map(item => {
-        const style = itemStyle(item)
+      {items.map((item, layerIndex) => {
+        const style = itemStyle(item, layerIndex)
         if (item.type === 'photo') {
           const photo = photoLookup.get(item.id)
           const customFrame = data.items.find(frame => frame.id === item.frameId && frame.featureKey === 'PHOTO_FRAME')
@@ -474,7 +504,7 @@ export function PublicCanvas({ data }: { data: PublicWorkspace }) {
         if (item.type === 'note') return item.title || item.text ? <article key={item.id} className="canvas-item canvas-note public-canvas-note" style={style}>{item.title && <b>{item.title}</b>}{item.text && <p>{item.text}</p>}</article> : null
         if (item.type === 'sticker') return <span key={item.id} className="canvas-item canvas-sticker public-canvas-sticker" style={style} aria-hidden="true">{item.emoji}</span>
         if (item.type === 'music') return <article key={item.id} className={'canvas-item canvas-music canvas-music-' + (item.style || 'record') + ' public-canvas-music'} style={style}><span className="canvas-music-motif" aria-hidden="true">{musicStyles.find(option => option.value === item.style)?.motif || '♫'}</span><b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}</article>
-        if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={false} readOnly onSelect={() => undefined} onRemove={() => undefined} />
+        if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={false} readOnly style={style} onSelect={() => undefined} onRemove={() => undefined} />
         if (item.type === 'text') return <div key={item.id} className="canvas-item canvas-free-text public-canvas-free-text" style={style}>{item.text}</div>
         if (item.type === 'counter') return <article key={item.id} className="canvas-item canvas-love-counter public-canvas-counter" style={style}><small>NGÀY MÌNH CÓ NHAU</small><strong>{data.couple.relationshipStartDate ? daysTogether(data.couple.relationshipStartDate).toLocaleString('vi-VN') : '♡'}</strong><span>ngày bên nhau</span></article>
         if (item.type === 'gift') {
@@ -489,13 +519,14 @@ export function PublicCanvas({ data }: { data: PublicWorkspace }) {
   </main>
 }
 
-function MapCanvasCard({ item, location, selected, readOnly = false, onSelect, onRemove, onPointerDown, onPointerMove, onPointerUp, resizeHandles }: {
+function MapCanvasCard({ item, location, selected, readOnly = false, style, onSelect, onRemove, onPointerDown, onPointerMove, onPointerUp, resizeHandles }: {
   item: DesignMap; location: PublicWorkspace['mapLocation'] | Workspace['mapLocation']; selected: boolean; readOnly?: boolean
+  style: CanvasItemStyle
   onSelect: () => void; onRemove: () => void; onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
   onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void; onPointerUp?: (event: ReactPointerEvent<HTMLElement>) => void; resizeHandles?: ReactNode
 }) {
   if (!location) return null
-  return <article className={'canvas-item canvas-map ' + (selected ? 'is-selected' : '') + (readOnly ? ' public-canvas-map' : '')} style={itemStyle(item)} onClick={onSelect}>
+  return <article className={'canvas-item canvas-map ' + (selected ? 'is-selected' : '') + (readOnly ? ' public-canvas-map' : '')} style={style} onClick={onSelect}>
     <header className={readOnly ? '' : 'canvas-item-handle'} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><span>⌖ MỘT NƠI MÌNH MUỐN NHỚ</span>{selected && !readOnly && <button data-no-drag aria-label="Bỏ bản đồ" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onRemove() }}>×</button>}</header>
     <div className="canvas-map-preview"><iframe src={mapEmbedUrl(location.latitude, location.longitude)} title={'Bản đồ ' + location.label} loading="lazy" referrerPolicy="no-referrer" tabIndex={-1} /></div><strong>{location.label}</strong><small>{location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}</small>{resizeHandles}
   </article>
@@ -541,11 +572,15 @@ function seedCanvas(data: Workspace | PublicWorkspace): DesignItem[] {
   return seeded.slice(0, 200).map((item, index) => ({ ...item, x: 13 + (index % 4) * 24, y: rows === 1 ? 48 : 15 + Math.floor(index / 4) * (70 / (rows - 1)) })) as DesignItem[]
 }
 
-function itemStyle(item: DesignItem): CanvasItemStyle {
-  const base: CanvasItemStyle = { left: `${item.x}%`, top: `${item.y}%`, transform: `translate(-50%, -50%) rotate(${item.rotation}deg) scale(${item.scaleX ?? 1}, ${item.scaleY ?? 1})`, '--item-rotation': `${item.rotation}deg`, '--photo-size': item.type === 'photo' ? `${item.size}%` : '22%' }
-  if (item.type === 'note' || item.type === 'text') return { ...base, width: `min(${item.width}px, calc(100vw - 40px))`, ...(item.type === 'text' ? { fontFamily: textFontCss(item.fontFamily), fontSize: `${item.fontSize}px`, color: item.color, textAlign: item.align, fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', letterSpacing: `${item.letterSpacing}px`, lineHeight: item.lineHeight } : {}) }
-  if (item.type === 'sticker') return { ...base, fontSize: `${item.size}px` }
-  return base
+function itemStyle(item: DesignItem, layerIndex: number): CanvasItemStyle {
+  const base: CanvasItemStyle = { left: `${item.x}%`, top: `${item.y}%`, zIndex: layerIndex + 1, transform: `translate(-50%, -50%) rotate(${item.rotation}deg) scale(${item.scaleX ?? 1})`, '--item-rotation': `${item.rotation}deg`, '--photo-size': item.type === 'photo' ? `${item.size}%` : '22%' }
+  if (item.type === 'photo') return base
+  const resizedBox: CSSProperties = item.resizeWidth || item.resizeHeight ? { boxSizing: 'border-box' } : {}
+  const resizedHeight: CSSProperties = item.resizeHeight ? { height: `${item.resizeHeight}px`, minHeight: `${item.resizeHeight}px` } : {}
+  const width = (defaultWidth: number) => `min(${item.resizeWidth ?? defaultWidth}px, calc(100vw - 40px))`
+  if (item.type === 'note' || item.type === 'text') return { ...base, ...resizedBox, ...resizedHeight, width: width(item.width), ...(item.type === 'text' ? { fontFamily: textFontCss(item.fontFamily), fontSize: `${item.fontSize}px`, color: item.color, textAlign: item.align, fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', letterSpacing: `${item.letterSpacing}px`, lineHeight: item.lineHeight } : {}) }
+  if (item.type === 'sticker') return { ...base, ...resizedBox, ...resizedHeight, ...(item.resizeWidth ? { width: width(42) } : {}), fontSize: `${item.size}px` }
+  return { ...base, ...resizedBox, ...resizedHeight, ...(item.resizeWidth ? { width: width(item.type === 'music' ? 315 : item.type === 'map' ? 340 : item.type === 'gift' ? 168 : 210) } : {}) }
 }
 
 function photoFrameClass(frameId: string | undefined, isCustom: boolean) {
