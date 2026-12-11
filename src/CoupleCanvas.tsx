@@ -395,7 +395,7 @@ export default function CoupleCanvas({ data, onReload, onLogout, onNotify, setti
             <b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}
             {isSelected && renderResizeHandles(item)}
           </article>
-          if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={isSelected} style={style} onSelect={() => setSelected(item.id)} onRemove={() => removeItem(item.id)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} resizeHandles={isSelected ? renderResizeHandles(item) : null} />
+          if (item.type === 'map') return <MapCanvasCard key={item.id} location={data.mapLocation} selected={isSelected} style={style} onSelect={() => setSelected(item.id)} onRemove={() => removeItem(item.id)} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} resizeHandles={isSelected ? renderResizeHandles(item) : null} />
           if (item.type === 'text') return <article key={item.id} className={'canvas-item canvas-free-text ' + (isSelected ? 'is-selected' : '')} style={style} onPointerDown={event => beginDrag(event, item)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => setSelected(item.id)}>
             <textarea data-no-drag value={item.text} maxLength={5000} rows={3} placeholder={isSelected ? 'Viết điều bạn muốn lưu giữ…' : ''} aria-label="Văn bản trên trang" onPointerDown={event => event.stopPropagation()} onChange={event => updateItem(item.id, current => current.type === 'text' ? { ...current, text: event.target.value } : current)} />
             {isSelected && <button data-no-drag className="canvas-item-remove" aria-label="Bỏ văn bản" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeItem(item.id) }}>×</button>}
@@ -504,7 +504,7 @@ export function PublicCanvas({ data }: { data: PublicWorkspace }) {
         if (item.type === 'note') return item.title || item.text ? <article key={item.id} className="canvas-item canvas-note public-canvas-note" style={style}>{item.title && <b>{item.title}</b>}{item.text && <p>{item.text}</p>}</article> : null
         if (item.type === 'sticker') return <span key={item.id} className="canvas-item canvas-sticker public-canvas-sticker" style={style} aria-hidden="true">{item.emoji}</span>
         if (item.type === 'music') return <article key={item.id} className={'canvas-item canvas-music canvas-music-' + (item.style || 'record') + ' public-canvas-music'} style={style}><span className="canvas-music-motif" aria-hidden="true">{musicStyles.find(option => option.value === item.style)?.motif || '♫'}</span><b className="canvas-music-title">{item.title || providerName(item.url || '')}</b>{item.url && <MusicPlayer url={item.url} title={item.title || 'Giai điệu của chúng mình'} />}</article>
-        if (item.type === 'map') return <MapCanvasCard key={item.id} item={item} location={data.mapLocation} selected={false} readOnly style={style} onSelect={() => undefined} onRemove={() => undefined} />
+        if (item.type === 'map') return <MapCanvasCard key={item.id} location={data.mapLocation} selected={false} readOnly style={style} onSelect={() => undefined} onRemove={() => undefined} />
         if (item.type === 'text') return <div key={item.id} className="canvas-item canvas-free-text public-canvas-free-text" style={style}>{item.text}</div>
         if (item.type === 'counter') return <article key={item.id} className="canvas-item canvas-love-counter public-canvas-counter" style={style}><small>NGÀY MÌNH CÓ NHAU</small><strong>{data.couple.relationshipStartDate ? daysTogether(data.couple.relationshipStartDate).toLocaleString('vi-VN') : '♡'}</strong><span>ngày bên nhau</span></article>
         if (item.type === 'gift') {
@@ -519,8 +519,8 @@ export function PublicCanvas({ data }: { data: PublicWorkspace }) {
   </main>
 }
 
-function MapCanvasCard({ item, location, selected, readOnly = false, style, onSelect, onRemove, onPointerDown, onPointerMove, onPointerUp, resizeHandles }: {
-  item: DesignMap; location: PublicWorkspace['mapLocation'] | Workspace['mapLocation']; selected: boolean; readOnly?: boolean
+function MapCanvasCard({ location, selected, readOnly = false, style, onSelect, onRemove, onPointerDown, onPointerMove, onPointerUp, resizeHandles }: {
+  location: PublicWorkspace['mapLocation'] | Workspace['mapLocation']; selected: boolean; readOnly?: boolean
   style: CanvasItemStyle
   onSelect: () => void; onRemove: () => void; onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
   onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void; onPointerUp?: (event: ReactPointerEvent<HTMLElement>) => void; resizeHandles?: ReactNode
